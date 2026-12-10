@@ -1,0 +1,47 @@
+# ============================================================
+#  Wingwise keys
+#  Paste each key after the = sign, save this file, then
+#  double-click "Start Wingwise" (Windows) or
+#  "start-wingwise.command" (Mac).
+#  Leave a line empty to skip that connection.
+#  This file stays on your computer. Never email or upload it.
+# ============================================================
+
+# --- Duffel (airline search + booking) -----------------------
+# app.duffel.com -> Developers -> Access tokens -> create a TEST token
+DUFFEL_TOKEN=
+
+# --- Sabre GDS ------------------------------------------------
+# developer.sabre.com -> My Account -> Applications. Use the "Test user ID" (V1:...:DEVCENTER:EXT)
+# as the client ID and the "Test password" as the secret.
+SABRE_CLIENT_ID=
+SABRE_CLIENT_SECRET=
+# Free test keys use Sabre's developer office code F9CE (the default). Customers: your own PCC.
+SABRE_PCC=
+# If Sabre refuses the login, change v2 to v3
+SABRE_AUTH_MODE=v2
+
+# --- Visa card offers -----------------------------------------
+# developer.visa.com -> your project -> Credentials.
+# Put the certificate and private key files in the "keys" folder.
+VISA_USER_ID=
+VISA_PASSWORD=
+VISA_CERT_PATH=keys/visa-cert.pem
+VISA_KEY_PATH=keys/visa-key.pem
+
+# --- Mastercard card offers -----------------------------------
+# developer.mastercard.com -> your project -> Sandbox keys.
+# Convert the .p12 key once (see START-HERE.txt) into the "keys" folder.
+MC_CONSUMER_KEY=
+MC_SIGNING_KEY_PATH=keys/mc-signing-key.pem
+
+# --- Seats.aero (award seats for "upgrade with points") -------
+# seats.aero -> Pro -> Settings -> API
+SEATS_AERO_API_KEY=
+
+# --- Travel sites (no key needed; set to false to turn off) ---
+ENABLE_LASTMINUTE=true
+ENABLE_EXPEDIA=true
+
+# --- Advanced -------------------------------------------------
+PORT=3000

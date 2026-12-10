@@ -1,0 +1,44 @@
+WINGWISE: HOW TO RUN IT WITH YOUR API KEYS
+==========================================
+
+1. Unzip this folder anywhere (for example Documents\wingwise).
+
+2. Double-click "Start Wingwise" (Windows) or "start-wingwise.command" (Mac).
+   The first time, it creates keys.txt and opens it for you.
+
+3. Paste your keys into keys.txt after each = sign. Save and close.
+   - Duffel:      app.duffel.com -> Developers -> Access tokens (test token)
+   - Sabre:       developer.sabre.com -> My Account -> Applications
+   - Visa:        developer.visa.com -> your project -> Credentials
+                  (put the certificate and key files in the "keys" folder)
+   - Mastercard:  developer.mastercard.com -> your project -> Sandbox keys
+   - Seats.aero:  seats.aero -> Pro -> Settings -> API
+   Empty lines are simply skipped. lastminute.com, Expedia and exchange
+   rates need no key.
+
+4. Double-click "Start Wingwise" again. A black window opens (keep it open)
+   and your browser opens Wingwise at http://localhost:3000.
+   Click "Live connections" -> "Test all connections".
+
+   Windows: if Node.js isn't installed, the launcher downloads a private
+   copy (about 30 MB, checked against nodejs.org's checksum). Only once.
+   Mac: if it says Node.js is missing, install the LTS from nodejs.org.
+   Mac: if macOS blocks the file, right-click it -> Open -> Open.
+
+To stop Wingwise, close the black window.
+
+MASTERCARD KEY (one time)
+Mastercard gives you a .p12 file. Convert it into the keys folder:
+  openssl pkcs12 -in your-key.p12 -nocerts -nodes -out keys/mc-signing-key.pem
+The sandbox password is: keystorepassword
+(openssl comes with Git for Windows, and is built into Mac.)
+
+KEEP KEYS PRIVATE
+keys.txt and the keys folder stay on your computer. Don't email or upload
+them. They are excluded from GitHub automatically.
+
+WHY NOT JUST THE HTML FILE?
+wingwise.html opened on its own can't hold secret keys, and browsers block
+it from calling Sabre, Duffel, Visa, Mastercard and Seats.aero. The launcher
+runs Wingwise on your own computer so those calls are allowed and your keys
+stay private.

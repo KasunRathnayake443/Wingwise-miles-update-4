@@ -1,0 +1,20 @@
+{
+  "name": "wingwise-prototype",
+  "version": "0.1.0",
+  "description": "Wingwise prototype: compares Duffel (sandbox), lastminute.com and Expedia fares, then applies card offers and miles to find the true cheapest way to fly.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "probe": "node scripts/probe.js",
+    "test": "node --test",
+    "build:html": "node scripts/build-standalone.js",
+    "check": "node scripts/check-integrations.js",
+    "probe:awards": "node scripts/probe-awards.js"
+  },
+  "license": "UNLICENSED"
+}

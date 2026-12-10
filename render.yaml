@@ -1,0 +1,16 @@
+# One-click hosting on Render (render.com). See README: "Put it online".
+services:
+  - type: web
+    name: wingwise
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Password for "Live connections -> Add or update keys". Render generates it;
+      # find it under your service -> Environment.
+      - key: ADMIN_PASSWORD
+        generateValue: true

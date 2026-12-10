@@ -1,0 +1,10 @@
+.git
+node_modules
+keys.txt
+.env
+keys/*
+!keys/README.txt
+runtime
+dist
+*.pem
+*.p12
