@@ -66,7 +66,7 @@ body.on-light .wallet-btn { background: var(--paper); border-color: var(--line);
 
 /* ---------- connections ---------- */
 .view-connections { max-width: 1040px; margin: 0 auto; padding: 36px clamp(16px, 3vw, 40px) 80px; }
-.conn-toolbar { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }
+.conn-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 18px; }
 .cta.conn-test { width: auto; margin: 0; padding: 12px 22px; }
 .conn-time { color: var(--muted); font-size: 14px; }
 .conn-group { margin-top: 26px; }
@@ -349,7 +349,7 @@ body.on-light main { min-height: calc(100vh - 140px); }
 
 .flight-list { list-style: none; padding: 0; margin: 0; }
 .flight {
-  display: grid; grid-template-columns: 52px minmax(0, 1.6fr) minmax(0, 1fr) auto; gap: 20px; align-items: center;
+  display: grid; grid-template-columns: 52px minmax(0, 1.6fr) minmax(0, 1fr) minmax(130px, 220px); gap: 20px; align-items: center;
   padding: 20px 8px; border-bottom: 1px solid var(--line); cursor: pointer; border-radius: 12px;
   transition: background .2s;
 }
@@ -1219,3 +1219,8 @@ body[data-view="home"] .wing:not(.is-open) { display: none; } /* the search box 
 @keyframes wingLook { from { transform: translateX(-3px); } to { transform: translateX(3px); } }
 @media (max-width: 860px) { .wing.is-peek .wing-trip { display: none; } }
 @media (prefers-reduced-motion: reduce) { .wing .eyes, .wing.is-thinking .eyes { animation: none; } .wing-card { transition: none; } }
+
+/* Wallet forms: buttons stay under their fields (only the booking button in the drawer sticks). */
+.drawer .wform .cta { position: static; margin-top: 12px; }
+.wform > .field { margin-bottom: 10px; }
+.view-done h2 { text-wrap: balance; }

@@ -71,3 +71,20 @@ test('watch store keeps history across checks and saves to disk', async () => {
   const reloaded = createWatchStore({ dir, search, now: () => clock });
   assert.equal(reloaded.list()[0].history.length, 2);
 });
+
+test('each browser sees and changes only its own watches', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'ww-'));
+  const store = createWatchStore({ dir, search: async () => [] });
+  const paul = { id: 'paul-browser-0001', local: false }, other = { id: 'other-browser-001', local: false }, desk = { id: 'desk-browser-0001', local: true };
+  const trip = { origin: 'IAD', destination: 'LHR', from: '2027-03-10', to: '2027-03-20' };
+  const old = await store.add(trip); // saved before watches had owners
+  const w = await store.add(trip, paul);
+  assert.deepEqual(store.list(paul).map((x) => x.id), [w.id]);
+  assert.equal('owner' in store.list(paul)[0], false);
+  assert.equal(store.list(other).length, 0);
+  assert.deepEqual(store.list(desk).map((x) => x.id), [old.id]);
+  assert.throws(() => store.remove(w.id, other));
+  assert.throws(() => store.update(w.id, { targetMiles: 1 }, other));
+  store.remove(w.id, paul);
+  assert.equal(store.list(paul).length, 0);
+});

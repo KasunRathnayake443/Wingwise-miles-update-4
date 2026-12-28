@@ -144,6 +144,8 @@ function validQuery(body) {
   if (q.origin === q.destination) throw httpError(400, 'Origin and destination must differ.');
   if (!iso.test(q.date)) throw httpError(400, 'Departure date must be YYYY-MM-DD.');
   if (q.returnDate && !iso.test(q.returnDate)) throw httpError(400, 'Return date must be YYYY-MM-DD.');
+  // A day's grace, because it can still be yesterday where the traveller is.
+  if (q.date < new Date(Date.now() - 864e5).toISOString().slice(0, 10)) throw httpError(400, 'That departure date has passed.');
   if (q.returnDate && q.returnDate < q.date) throw httpError(400, 'Return date must be after departure.');
   return q;
 }
@@ -158,7 +160,7 @@ async function runProvider(p, q) {
     return { id: p.id, label: p.label, mode: p.mode, ok: true, count: offers.length, ms: Date.now() - started, offers };
   } catch (err) {
     console.warn(`[${p.id}] ${err.message}`);
-    return { id: p.id, label: p.label, mode: p.mode, ok: false, count: 0, ms: Date.now() - started, error: err.message, offers: [] };
+    return { id: p.id, label: p.label, mode: p.mode, ok: false, count: 0, ms: Date.now() - started, error: /fetch failed|ENOTFOUND|ECONN|ETIMEDOUT/i.test(err.message) ? 'could not be reached' : err.message, offers: [] };
   }
 }
 
@@ -460,14 +462,17 @@ async function runWatches() {
 
 async function watchesRoute(req, url) {
   const id = url.pathname.split('/')[3] || '';
-  if (req.method === 'GET' && !id) return { watches: watchStore.list(), everyHours: WATCH_EVERY_HOURS, connected: seatsAero.enabled, usage: seatsAero.usage() };
+  const token = String(req.headers['x-wingwise-browser'] || '');
+  const who = { id: /^[\w-]{16,64}$/.test(token) ? token : '', local: isLoopback(req) };
+  const own = ({ owner, ...w }) => w;
+  if (req.method === 'GET' && !id) return { watches: watchStore.list(who), everyHours: WATCH_EVERY_HOURS, connected: seatsAero.enabled, usage: seatsAero.usage() };
   if (req.method === 'POST' && !id) {
     needAwards();
-    try { return { watch: await watchStore.add(await readJson(req)) }; } catch (err) { throw httpError(400, err.message); }
+    try { return { watch: own(await watchStore.add(await readJson(req), who)) }; } catch (err) { throw httpError(400, err.message); }
   }
-  if (req.method === 'POST' && url.pathname.endsWith('/check')) { needAwards(); return { watch: await watchStore.checkNow(id) }; }
-  if (req.method === 'PATCH' && id) return { watch: watchStore.update(id, await readJson(req)) };
-  if (req.method === 'DELETE' && id) { watchStore.remove(id); return { ok: true }; }
+  if (req.method === 'POST' && url.pathname.endsWith('/check')) { needAwards(); return { watch: own(await watchStore.checkNow(id, who)) }; }
+  if (req.method === 'PATCH' && id) return { watch: own(watchStore.update(id, await readJson(req), who)) };
+  if (req.method === 'DELETE' && id) { watchStore.remove(id, who); return { ok: true }; }
   throw httpError(404, 'Not found');
 }
 

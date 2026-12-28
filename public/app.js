@@ -426,6 +426,7 @@ function wireSearch() {
       : !q.destination ? 'Choose where you’re flying to.'
       : q.origin === q.destination ? 'Pick two different airports.'
       : !q.date ? 'Choose a departure date.'
+      : q.date < isoDay(0) ? 'That departure date has passed. Choose a later one.'
       : ret && (!q.returnDate || q.returnDate < q.date) ? 'Choose a return date after your departure.'
       : flex && (!until || until <= q.date) ? 'Choose the last day of your flexible period, after the first.'
       : flex && daysBetween(q.date, until) > 13 ? 'Flexible periods can be up to 14 days.'
@@ -453,10 +454,40 @@ const apiPost = async (path, body) => {
   return data;
 };
 
+// The last search is kept for this tab, so a refresh on the results page brings the flights back.
+const LAST_KEY = 'wingwise.last';
+function lastSearch() {
+  try {
+    const q = JSON.parse(sessionStorage.getItem(LAST_KEY) || 'null');
+    return q && state.byCode.has(q.origin) && state.byCode.has(q.destination) && q.date >= isoDay(0) ? q : null;
+  } catch { return null; }
+}
+function fillSearch(q) {
+  setPlace('from', state.byCode.get(q.origin));
+  setPlace('to', state.byCode.get(q.destination));
+  $(`input[name="trip"][value="${q.returnDate ? 'return' : 'oneway'}"]`)?.click();
+  $('#date').value = q.date;
+  if (q.returnDate) $('#returnDate').value = q.returnDate;
+  $('#adults').value = String(q.adults || 1);
+  $('#cabin').value = q.cabin || 'economy';
+}
+// Miles Watch belongs to this browser: a random id, with no name or login attached.
+let browserId = null;
+function watchFetch(url, opts = {}) {
+  if (!browserId) {
+    try { browserId = localStorage.getItem('wingwise.browser'); } catch { /* storage unavailable */ }
+    if (!browserId) {
+      browserId = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+      try { localStorage.setItem('wingwise.browser', browserId); } catch { /* lasts until the page closes */ }
+    }
+  }
+  return fetch(url, { ...opts, headers: { ...opts.headers, 'X-Wingwise-Browser': browserId } });
+}
 async function runSearch(q, { findCheapestDay = false } = {}) {
   document.body.classList.remove('sheet-on');
   show('loading');
   state.q = q;
+  try { sessionStorage.setItem(LAST_KEY, JSON.stringify(q)); } catch { /* storage unavailable */ }
   state.cabins = null;
   state.calendar = null;
   state.stops = 'all';
@@ -653,7 +684,10 @@ function renderList() {
     const legs = o.slices.map((sl, i) => `<div class="leg">${legLabel(o, i) ? `<span class="leg-tag">${legLabel(o, i)} ${niceDate(sl.departAt, { day: 'numeric', month: 'short' })}</span>` : ''}
           <div class="times"><span>${hhmm(sl.departAt)}</span><span class="line">${dots(sl)}</span><span>${hhmm(sl.arriveAt)}${plus(sl)}</span></div>
           <div class="meta">${o.slices.length > 1 ? `${esc(sl.origin)} to ${esc(sl.destination)}, ` : `${esc(o.airline.name)}, `}${stopsText(sl.stops)}${sl.durationMin ? `, ${dur(sl.durationMin)}` : ''}</div></div>`).join('');
-    const cmp = o.compare?.length ? `<div class="compare">${o.compare.map((c) => `${usd(c.usd)} on ${esc(SOURCE_LABEL(c.source))}`).join(', ')}</div>` : '';
+    // One line per source, its lowest price for these flights.
+    const low = new Map();
+    for (const c of o.compare || []) if (!low.has(c.source) || c.usd < low.get(c.source)) low.set(c.source, c.usd);
+    const cmp = low.size ? `<div class="compare">${[...low].sort((a, b) => a[1] - b[1]).map(([src, amount]) => `<div>${usd(amount)} on ${esc(SOURCE_LABEL(src))}</div>`).join('')}</div>` : '';
     const biz = businessFor(o);
     return `<li class="flight" tabindex="0" data-open="${esc(o.id)}" aria-label="${esc(o.airline.name)}, ${o.slices.map((sl, i) => `${legLabel(o, i)} ${hhmm(sl.departAt)} to ${hhmm(sl.arriveAt)}`).join(', ')}">
       ${monogram(o)}
@@ -724,11 +758,12 @@ function renderDateStrip() {
 }
 
 function wireResults() {
-  $('.sort-tabs').addEventListener('click', (e) => {
+  const sorts = $$('#viewResults [data-sort]');
+  sorts[0].parentElement.addEventListener('click', (e) => {
     const b = e.target.closest('[data-sort]');
     if (!b) return;
     state.sort = b.dataset.sort;
-    $$('.sort-tabs button').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+    sorts.forEach((x) => x.setAttribute('aria-selected', String(x === b)));
     renderList();
   });
   $('#allianceFilter').addEventListener('click', (e) => {
@@ -909,10 +944,13 @@ function startCheckout() {
   $$('#payOptions input').forEach((r) => r.addEventListener('change', () => { state.payWith = r.value; renderSummary(); }));
   const sandbox = o.source === 'duffel' ? state.config.providers.find((p) => p.id === 'duffel')?.mode === 'sandbox' : o.source === 'sample';
   $('#bookNote').textContent = o.source === 'sample' ? 'Sample preview: nothing is booked.' : sandbox ? 'Duffel test mode: a real sandbox order is created, no money is taken and no ticket is issued.' : 'Your card is charged by the airline when you confirm.';
+  if (o.source === 'sample' || sandbox) $('#bookNote').textContent += ' The traveller filled in is a made-up test person.';
+  if (state.q.adults > 1) $('#bookNote').textContent += ` This prototype asks for one traveller, and uses the same details for the other${state.q.adults > 2 ? 's' : ''}.`;
   renderSummary();
   show('checkout');
 }
 
+const isTestFare = (o) => state.config.providers.find((p) => p.id === o.source)?.mode === 'sandbox';
 function renderSummary() {
   const o = state.offer;
   const ev = o.eval;
@@ -926,13 +964,13 @@ function renderSummary() {
     <h3>${esc(cityOf(s.origin))} to ${esc(cityOf(s.destination))}${o.slices.length > 1 ? ' and back' : ''}</h3>
     <p class="sub" style="margin-bottom:14px">${o.slices.map((sl, i) => `${legLabel(o, i) ? `${legLabel(o, i)}: ` : ''}${hhmm(sl.departAt)} to ${hhmm(sl.arriveAt)}, ${niceDate(sl.departAt)}`).join('<br/>')}<br/>${esc(o.airline.name)}, ${esc(o.cabin)}</p>
     ${lines.map(([k, v, cls]) => `<div class="line-item ${cls || ''}"><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join('')}
-    <div class="line-item total"><span>Due today</span><span>${due != null ? usd(due, 2) : money(o.price)}</span></div>
+    <div class="line-item total"><span>${o.source === 'sample' || isTestFare(o) ? 'Would be due today' : 'Due today'}</span><span>${due != null ? usd(due, 2) : money(o.price)}</span></div>
     <div class="trust">
       <div>${SHIELD}<span>Wingwise never asks for or stores your card number in this prototype.</span></div>
       <div>${SHIELD}<span>${o.source === 'duffel' ? 'Booked through Duffel with the airline. Your reference comes from their system.' : 'Booked with the source shown on the fare.'}</span></div>
-      <div>${SHIELD}<span>Every number above comes from a live source or your own wallet.</span></div>
+      <div>${SHIELD}<span>${o.source === 'sample' ? 'Sample fare: this price is made up to show how it works.' : isTestFare(o) ? 'Test fare from Duffel’s sandbox, not a price you can buy today.' : 'Every number above comes from a live source or your own wallet.'}</span></div>
     </div>`;
-  $('#bookBtn').textContent = due != null ? `Confirm and book, ${usd(due, 2)} today` : 'Confirm and book';
+  $('#bookBtn').textContent = `${o.source === 'sample' ? 'See the sample confirmation' : isTestFare(o) ? 'Make a test booking' : 'Confirm and book'}${due != null ? `, ${usd(due, 2)}` : ''}`;
 }
 
 function wireCheckout() {
@@ -946,7 +984,7 @@ function wireCheckout() {
     if (missing) return;
     const btn = $('#bookBtn');
     btn.disabled = true;
-    btn.textContent = 'Booking with the airline…';
+    btn.textContent = state.offer.source === 'duffel' ? 'Booking with the airline…' : 'One moment…';
     try {
       const data = await apiPost('/api/book', { offerId: state.offer.id, passenger: p });
       if (data.status === 'handoff' && data.bookingUrl) {
@@ -970,7 +1008,14 @@ function renderDone(data, p) {
   const o = state.offer;
   const s = o.slices[0];
   const ev = o.eval;
-  $('#doneSub').textContent = `${cityOf(s.destination)} is booked. Your confirmation is on its way to ${p.email}.`;
+  // Only a live order is a real booking. Test and sample orders say so, in the headline too.
+  const real1 = data.source === 'duffel' && data.liveMode === true;
+  $('#doneTitle').textContent = real1 ? 'You’re going.' : data.source === 'duffel' ? 'Test booking complete.' : 'This is how it would look.';
+  $('#doneSub').textContent = real1
+    ? `${cityOf(s.destination)} is booked. Keep your booking reference: ${data.bookingReference}.`
+    : data.source === 'duffel'
+      ? `Duffel’s test system created an order for ${cityOf(s.destination)}. No ticket was issued, no money was taken and no email is sent.`
+      : `A preview of your trip to ${cityOf(s.destination)} with a sample fare. Nothing was booked.`;
   const photo = photoFor(s.destination);
   const real = destCache.get(s.destination);
   real?.then((d) => { if (!d?.hero?.src) return; const box = $('.pass-photo'); if (!box) return; const img = box.querySelector('img'); if (img) { img.src = d.hero.src; img.alt = d.city; } const sm = box.querySelector('.pass-photo-line small'); if (sm) sm.textContent = 'Photo from Wikipedia'; });
@@ -1043,7 +1088,7 @@ function renderWallet() {
   const aviosHeld = w.miles.filter((m) => isAvios(m.source));
   $('#walletBody').innerHTML = `
     <h3 id="walletTitle">Your wallet</h3>
-    <p class="sub">Add the cards and miles you actually hold. Wingwise uses only what you enter here, plus live offers from Visa and Mastercard. It stays in this browser and is never stored on our server.</p>
+    <p class="sub">Add the cards and miles you actually hold. Wingwise uses only what you enter here, plus Visa and Mastercard offers when those are connected. It stays in this browser and is never stored on our server.</p>
     <h4>Cards</h4>
     ${cards || '<p class="estimate">No cards yet.</p>'}
     <form class="wform" id="cardForm">
@@ -1266,7 +1311,8 @@ setupKeysPanel();
   try { usual = localStorage.getItem(HOME_KEY); } catch { /* storage unavailable */ }
   setPlace('from', state.byCode.get(usual) || state.byCode.get('LHR'));
   renderPhoneHome();
-  route();
+  const again = ['#results', '#checkout'].includes(location.hash) && lastSearch();
+  if (again) { fillSearch(again); runSearch(again); } else route();
   startWing();
 })();
 
@@ -1548,7 +1594,7 @@ async function addWatch(extra, btn) {
   const label = btn.textContent;
   btn.textContent = 'Saving…';
   try {
-    const res = await fetch('/api/watches', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ origin: q.origin, destination: q.destination, from: q.from, to: q.to, includeDynamic: q.includeDynamic, ...extra }) });
+    const res = await watchFetch('/api/watches', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ origin: q.origin, destination: q.destination, from: q.from, to: q.to, includeDynamic: q.includeDynamic, ...extra }) });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Could not save the watch');
     btn.textContent = 'Watching';
@@ -1564,7 +1610,7 @@ const alertInline = (msg) => { const err = $('#milesError'); err.hidden = false;
 
 async function loadWatches() {
   try {
-    const data = await (await fetch('/api/watches')).json();
+    const data = await (await watchFetch('/api/watches')).json();
     milesState.watches = data.watches || [];
     milesState.everyHours = data.everyHours;
     renderWatches();
@@ -1622,15 +1668,15 @@ async function onWatchClick(e) {
   const w = milesState.watches.find((x) => x.id === id);
   if (e.target.closest('[data-check]')) {
     e.target.disabled = true; e.target.textContent = 'Checking…';
-    await fetch(`/api/watches/${id}/check`, { method: 'POST' }).catch(() => {});
+    await watchFetch(`/api/watches/${id}/check`, { method: 'POST' }).catch(() => {});
     return loadWatches();
   }
   if (e.target.closest('[data-remove]')) {
-    await fetch(`/api/watches/${id}`, { method: 'DELETE' }).catch(() => {});
+    await watchFetch(`/api/watches/${id}`, { method: 'DELETE' }).catch(() => {});
     return loadWatches();
   }
   if (e.target.closest('[data-seen]')) {
-    await fetch(`/api/watches/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ markSeen: true }) }).catch(() => {});
+    await watchFetch(`/api/watches/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ markSeen: true }) }).catch(() => {});
     return loadWatches();
   }
   if (e.target.closest('[data-open]') && w) {
@@ -1650,7 +1696,7 @@ async function onWatchTarget(e) {
   e.preventDefault();
   const card = e.target.closest('.watch');
   const v = Number(String(e.target.elements.tm.value).replace(/[^\d]/g, ''));
-  await fetch(`/api/watches/${card.dataset.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targetMiles: v || null }) }).catch(() => {});
+  await watchFetch(`/api/watches/${card.dataset.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targetMiles: v || null }) }).catch(() => {});
   loadWatches();
 }
 

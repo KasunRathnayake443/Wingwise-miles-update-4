@@ -106,12 +106,12 @@ test('Seats.aero availability is normalized per cabin', () => {
 test('offer ids stay unique across cabins and dates (no cache collisions)', async () => {
   process.env.DEMO_MODE = 'sample';
   const { search, cabins } = await import(`../server.js?nocache=${Date.now()}`);
-  const body = { origin: 'LHR', destination: 'JFK', date: '2026-12-21', cabin: 'economy', adults: 1 };
+  const body = { origin: 'LHR', destination: 'JFK', date: '2099-12-21', cabin: 'economy', adults: 1 };
   const eco = await search(body);
   await cabins(body);
   const again = await search(body);
   assert.deepEqual(again.offers.map((o) => o.id), eco.offers.map((o) => o.id));
-  assert.ok(eco.offers.every((o) => o.id.includes('|economy|2026-12-21')));
+  assert.ok(eco.offers.every((o) => o.id.includes('|economy|2099-12-21')));
   delete process.env.DEMO_MODE;
 });
 

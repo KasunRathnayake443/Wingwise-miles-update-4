@@ -185,8 +185,9 @@ test('ranking tags the best offer and spots the same flight on two sites', () =>
 });
 
 test('validates search input', () => {
-  assert.throws(() => validQuery({ origin: 'LH', destination: 'JFK', date: '2026-12-12' }));
-  assert.throws(() => validQuery({ origin: 'LHR', destination: 'LHR', date: '2026-12-12' }));
-  assert.throws(() => validQuery({ origin: 'LHR', destination: 'JFK', date: '2026-12-12', returnDate: '2026-12-01' }));
-  assert.equal(validQuery({ origin: 'lhr', destination: 'jfk', date: '2026-12-12', adults: 40 }).adults, 9);
+  assert.throws(() => validQuery({ origin: 'LH', destination: 'JFK', date: '2099-12-12' }));
+  assert.throws(() => validQuery({ origin: 'LHR', destination: 'LHR', date: '2099-12-12' }));
+  assert.throws(() => validQuery({ origin: 'LHR', destination: 'JFK', date: '2099-12-12', returnDate: '2099-12-01' }));
+  assert.equal(validQuery({ origin: 'lhr', destination: 'jfk', date: '2099-12-12', adults: 40 }).adults, 9);
+  assert.throws(() => validQuery({ origin: 'LHR', destination: 'JFK', date: '2020-01-01' }), /passed/);
 });
