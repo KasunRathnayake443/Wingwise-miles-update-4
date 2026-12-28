@@ -4,18 +4,6 @@ rem Wingwise launcher for Windows: reads keys.txt, starts Wingwise, opens your b
 cd /d "%~dp0"
 title Wingwise
 
-if not exist "keys.txt" (
-  copy /y "keys.example.txt" "keys.txt" >nul
-  echo.
-  echo   I created keys.txt for you and opened it in Notepad.
-  echo   Paste your API keys after each = sign, save, close Notepad,
-  echo   then double-click "Start Wingwise" again.
-  echo.
-  start "" notepad "keys.txt"
-  pause
-  exit /b 0
-)
-
 set "NODE_EXE=node"
 where node >nul 2>nul
 if errorlevel 1 set "NODE_EXE=%~dp0runtime\node.exe"
@@ -33,6 +21,21 @@ if not exist "%NODE_EXE%" if not "%NODE_EXE%"=="node" (
     pause
     exit /b 1
   )
+)
+
+rem A new version picks up the keys from your earlier Wingwise folder by itself.
+"%NODE_EXE%" scripts\bring-keys.js
+
+if not exist "keys.txt" (
+  copy /y "keys.example.txt" "keys.txt" >nul
+  echo.
+  echo   I created keys.txt for you and opened it in Notepad.
+  echo   Paste your API keys after each = sign, save, close Notepad,
+  echo   then double-click "Start Wingwise" again.
+  echo.
+  start "" notepad "keys.txt"
+  pause
+  exit /b 0
 )
 
 rem Wingwise opens your browser itself once it is ready.

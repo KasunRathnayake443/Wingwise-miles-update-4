@@ -69,11 +69,15 @@ const hasOpenssl = (() => { try { execFileSync('openssl', ['version'], { stdio: 
 
 test('Visa: connects over mutual TLS with a client certificate and Basic auth', { skip: !hasOpenssl && 'openssl not installed' }, async () => {
   const dir = makeCerts();
+  const seen = [];
   const f = (n) => path.join(dir, n);
   const server = https.createServer({ key: readFileSync(f('server.key')), cert: readFileSync(f('server.crt')), ca: readFileSync(f('ca.crt')), requestCert: true, rejectUnauthorized: true }, (req, res) => {
     const cn = req.socket.getPeerCertificate()?.subject?.CN;
     if (cn !== 'wingwise-client' || req.headers.authorization !== `Basic ${Buffer.from('uid:pw').toString('base64')}`) { res.writeHead(401); return res.end(); }
-    assert.equal(req.url, '/vmorc/offers/v1/all?max_offers=50');
+    seen.push(req.url);
+    // First call uses "byfilter"; pretend it isn't allowed so the fallback to "all" is tested too.
+    if (req.url.startsWith('/vmorc/offers/v1/byfilter')) { res.writeHead(400); return res.end('{"error":"filter not allowed"}'); }
+    assert.equal(req.url, '/vmorc/offers/v1/all?max_offers=200');
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ ReturnedResults: 1, Offers: [{ offerId: 7, offerTitle: '12% off airfare', merchantList: [{ merchant: 'Merchant One' }], categorySubcategoryList: [{ value: 'Travel' }], validityToDate: '2099-01-01' }] }));
   });
@@ -84,6 +88,7 @@ test('Visa: connects over mutual TLS with a client certificate and Basic auth', 
     const offers = await visa.fetchOffers();
     assert.equal(offers.length, 1);
     assert.deepEqual(offers[0].discount, { kind: 'percent', value: 0.12 });
+    assert.match(seen[0], /^\/vmorc\/offers\/v1\/byfilter\?validfrom=\d{8}&expired=false&max_offers=200$/);
 
     // Without the client certificate the server refuses the TLS handshake.
     const noCert = createVisaOffers({ userId: 'uid', password: 'pw', certPath: f('server.crt'), keyPath: f('server.key'), caPath: f('ca.crt'), baseUrl });

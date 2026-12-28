@@ -39,6 +39,15 @@ MC_SIGNING_KEY_PATH=keys/mc-signing-key.pem
 # seats.aero -> Pro -> Settings -> API
 SEATS_AERO_API_KEY=
 
+# --- Mr Wing (optional: lets him understand freer wording) ----
+# He works without any key. Fill in ONE of these if you want an AI model to read messages.
+# Gemini has a free tier with no card: aistudio.google.com/apikey
+GEMINI_API_KEY=
+# Claude: platform.claude.com -> API keys
+ANTHROPIC_API_KEY=
+# ChatGPT: platform.openai.com -> API keys
+OPENAI_API_KEY=
+
 # --- Travel sites (no key needed; set to false to turn off) ---
 ENABLE_LASTMINUTE=true
 ENABLE_EXPEDIA=true

@@ -6,6 +6,9 @@ WINGWISE: HOW TO RUN IT WITH YOUR API KEYS
 2. Double-click "Start Wingwise" (Windows) or "start-wingwise.command" (Mac).
    The first time, it creates keys.txt and opens it for you.
 
+   Already had an earlier Wingwise folder on this computer? Its keys are
+   copied over by themselves and you can skip step 3.
+
 3. Paste your keys into keys.txt after each = sign. Save and close.
    - Duffel:      app.duffel.com -> Developers -> Access tokens (test token)
    - Sabre:       developer.sabre.com -> My Account -> Applications

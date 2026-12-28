@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Wingwise · The smartest way to fly</title>
   <meta name="description" content="Wingwise compares fares across airlines and travel sites, then applies your cards and miles to find the true cheapest way to fly." />
-  <meta name="theme-color" content="#1b2a4a" />
+  <meta name="theme-color" content="#2b2f36" />
   <!--file-guard-->
   <script>
     // This page is served by the Wingwise server. Opened directly from a folder, explain how to start it.
@@ -24,9 +24,12 @@
   </script>
   <!--/file-guard-->
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;500;600;700;800&display=swap" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
-<body>
+<body data-view="home">
   <a class="skip" href="#main">Skip to content</a>
 
   <header class="topbar">
@@ -34,39 +37,69 @@
       <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 19c6-1 11-4 15-9l2 1-3 6 9-2 3 2-12 5-11 2z" fill="currentColor"/><circle cx="25" cy="8" r="2.4" fill="var(--peach)"/></svg>
       <span>Wingwise</span>
     </a>
-    <nav class="topnav">
-      <button class="wallet-btn miles-btn" type="button" data-go="miles" id="milesNav">
-        <svg class="miles-ico" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6.5 12.5l2-5 1.5 3 1.5-3 2 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-        <span>Miles</span>
-        <span class="wallet-count alert-count" id="milesAlertCount" hidden></span>
-      </button>
-      <button class="wallet-btn conn-btn" type="button" data-go="connections">
-        <span class="pulse" aria-hidden="true"></span>
-        <span>Live connections</span>
-      </button>
-      <button class="wallet-btn" id="walletBtn" type="button" aria-haspopup="dialog">
-        <span class="wallet-dot" aria-hidden="true"></span>
-        <span>Your wallet</span>
-        <span class="wallet-count" aria-label="items in wallet">0</span>
-      </button>
+    <nav class="mainnav" aria-label="Main">
+      <button type="button" data-go="flights" data-tab="flights">Flights</button>
+      <button type="button" data-go="miles" data-tab="miles">Miles <span class="alert-count" data-alert hidden></span></button>
+      <button type="button" data-go="explore" data-tab="explore">Explore</button>
     </nav>
+    <button class="wallet-btn" id="walletBtn" type="button" data-wallet aria-haspopup="dialog">
+      <span>Your wallet</span>
+      <span class="wallet-count" aria-label="items in wallet">0</span>
+    </button>
   </header>
 
   <main id="main">
     <!-- SEARCH -->
     <section class="view view-home is-active" id="viewHome" aria-labelledby="homeTitle">
-      <div class="hero-band">
-      <div class="hero">
-        <div class="hero-copy">
-          <h1 id="homeTitle">Your next trip costs less than you think.</h1>
-          <p class="lede">We compare fares across airlines and travel sites, then apply the cards and miles you already have. You see the true price of every flight, and real ways to upgrade with cash or points.</p>
-
+      <!-- Phone home: bright photo, one search bar, shortcuts, places with real prices -->
+      <div class="mh" id="mHome">
+        <div class="mh-photo" id="mhPhoto" aria-hidden="true"></div>
+        <div class="mh-top">
+          <p class="mh-title" role="heading" aria-level="1">Go further.<br>Pay less.<br><span>Use your miles.</span></p>
+          <p class="mh-sub">Real fares, your cards and your points, compared in one search.</p>
+          <button type="button" class="mh-search" data-sheet="to"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="mhQuery">Where to?</span><i aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></i></button>
+          <div class="mh-quick">
+            <button type="button" data-sheet="return"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h14l-4-4M20 15H6l4 4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></i>Return</button>
+            <button type="button" data-sheet="oneway"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></i>One way</button>
+            <button type="button" data-sheet="flexible"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14v14H5zM5 10h14M9 3v4M15 3v4M9 15l2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></i>Cheapest day</button>
+            <button type="button" data-wing><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H11l-5 4v-4H4zM8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></i>Mr Wing</button>
+          </div>
+        </div>
+        <section class="mh-pop" aria-labelledby="mhPop">
+          <div class="mh-row"><h2 id="mhPop">Popular destinations</h2><button type="button" class="linkish" data-go="explore">See all</button></div>
+          <div class="mh-cards" id="mhCards"></div>
+          <p class="mh-note" id="mhNote"></p>
+        </section>
+        <section class="mh-banner"><img id="mhBannerImg" alt="" loading="lazy" onerror="this.remove()" /><div><h2>Seats in miles, watched for you</h2><p>Award prices can drop from one week to the next. Save a route and we’ll keep checking.</p><button type="button" class="cta" data-go="miles">Watch a route</button></div></section>
+      </div>
+      <div class="sheet-scrim" data-sheet-close></div>
+      <div class="hero" id="hero">
+        <div class="photo-stack" id="heroPhotos" aria-hidden="true"></div>
+        <div class="hero-in">
+          <h1 id="homeTitle">Where will you go next?</h1>
+          <div class="scene">
+            <div class="scene-main">
+              <p class="scene-where"><span class="code" id="sceneCode"></span><span id="sceneWhere"></span></p>
+              <p class="scene-name" id="sceneName"></p>
+              <div class="scene-act" id="sceneAct"></div>
+            </div>
+            <div class="rail-wrap">
+              <div class="rail" id="rail" role="group" aria-label="More places"></div>
+              <button type="button" class="rail-pause" id="railPause" aria-pressed="false">Pause photos</button>
+            </div>
+          </div>
           <form class="search" id="searchForm" autocomplete="off" novalidate>
+            <div class="sheet-head"><b>Find flights</b><button type="button" class="back" data-sheet-close>Close</button></div>
+            <div class="search-top">
             <div class="trip-toggle" role="radiogroup" aria-label="Trip type">
-              <label><input type="radio" name="trip" value="oneway" checked /> <span>One way</span></label>
-              <label><input type="radio" name="trip" value="return" /> <span>Return</span></label>
+              <label><input type="radio" name="trip" value="oneway" /> <span>One way</span></label>
+              <label><input type="radio" name="trip" value="return" checked /> <span>Return</span></label>
+            </div>
+            <label class="flex-toggle"><input type="checkbox" id="flexible" /> <span>Find the cheapest day within two weeks</span></label>
+            <button type="button" class="wing-hint" data-wing>Rather just say it? Ask Mr Wing</button>
             </div>
 
+            <div class="search-row">
             <div class="fields-route">
               <div class="field field-place">
                 <label for="from">From</label>
@@ -87,7 +120,7 @@
                 <label for="date">Depart</label>
                 <input id="date" name="date" type="date" required />
               </div>
-              <div class="field field-return" hidden>
+              <div class="field field-return">
                 <label for="returnDate">Return</label>
                 <input id="returnDate" name="returnDate" type="date" />
               </div>
@@ -111,35 +144,29 @@
                 </select>
               </div>
             </div>
-            <label class="flex-toggle"><input type="checkbox" id="flexible" /> <span>My dates are flexible: find the cheapest day in a period (up to 14 days)</span></label>
+            <button class="cta" type="submit">Find flights</button>
+            </div>
             <p class="form-error" id="formError" role="alert" hidden></p>
-            <button class="cta" type="submit">Find my best way to fly</button>
           </form>
-
-          <ul class="assurances" aria-label="Why travellers trust Wingwise">
-            <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2l6 3v5c0 4-3 7-6 8-3-1-6-4-6-8V5z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7 10l2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>We never store card numbers</li>
-            <li><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 10h14M10 3c2.5 2.5 2.5 11.5 0 14M10 3c-2.5 2.5-2.5 11.5 0 14" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>Fares from several sources, side by side</li>
-            <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M10 4v12" stroke="currentColor" stroke-width="1.5"/></svg>Only real prices, never estimates</li>
-          </ul>
-        </div>
-
-        <div class="window-wrap" aria-hidden="true">
-          <div class="window" id="heroWindow">
-            <div class="sky"></div>
-            <div class="photo-stack" id="heroPhotos"></div>
-            <div class="window-glare"></div>
+          <div class="hero-foot">
+            <p>We compare real fares, then apply the cards and miles you already have, so you see what each flight truly costs you.</p>
+            <p class="credit" id="windowCredit"></p>
           </div>
-          <p class="window-caption"><span id="windowPlace"></span><small id="windowCredit"></small></p>
         </div>
-      </div>
       </div>
 
       <section class="reasons" aria-labelledby="reasonsTitle">
         <div class="reasons-head">
           <h2 id="reasonsTitle">Everyone has a reason to go.</h2>
-          <p class="sub">Choose one and we'll start the search. Your cards and miles do the rest.</p>
+          <p class="sub">Choose yours and look around.</p>
         </div>
         <div class="mosaic" id="mosaic"></div>
+      </section>
+
+      <section class="next-steps" aria-label="Other ways to start">
+        <button type="button" data-go="explore"><strong>Not sure where?</strong><span>Look around the places we fly to, by region or distance.</span><em>Explore the world</em></button>
+        <button type="button" data-go="miles"><strong>Got miles?</strong><span>See real award seats by date, airline and cabin.</span><em>Open Miles</em></button>
+        <button type="button" data-wallet><strong>Got cards or points?</strong><span>Add them once and every price is worked out for you.</span><em>Open your wallet</em></button>
       </section>
     </section>
 
@@ -163,6 +190,7 @@
 
     <!-- RESULTS -->
     <section class="view view-results" id="viewResults" aria-labelledby="resultsTitle">
+      <div class="route-banner" id="routeBanner"></div>
       <div class="results-head">
         <button class="back" type="button" data-go="home">New search</button>
         <div>
@@ -170,10 +198,28 @@
           <p class="sub" id="resultsSub"></p>
         </div>
       </div>
+      <nav class="jump" id="jump" aria-label="On this page">
+        <button type="button" data-jump="secBest">Best deal</button>
+        <button type="button" data-jump="secMiles">Ways to save</button>
+        <button type="button" data-jump="secDates">Dates and cabins</button>
+        <button type="button" data-jump="secFlights">All flights</button>
+        <button type="button" data-jump="secPlace" id="jumpPlace">The place</button>
+      </nav>
       <div class="sample-banner" id="sampleBanner" hidden>
         <b>Sample fares preview.</b> These fares are made up to show how Wingwise works. Nothing here is a real price.
         <button type="button" class="back" id="sampleOff">Show live fares only</button>
       </div>
+      <div class="empty-state" id="emptyState" hidden></div>
+      <div class="sec" id="secBest">
+      <div id="bestDeal"></div>
+      <div class="sources-bar" id="sourcesBar"></div>
+      </div>
+      <div class="sec" id="secMiles">
+      <div id="milesTeaser"></div>
+      <div id="splitBox"></div>
+      <div id="oneWayBox"></div>
+      </div>
+      <div class="sec" id="secDates">
       <section class="strip-block" aria-labelledby="dateHead">
         <h3 class="strip-head" id="dateHead">Nearby days</h3>
         <div class="date-strip" id="dateStrip"></div>
@@ -182,11 +228,11 @@
         <h3 class="strip-head" id="cabinHead">Every cabin, cheapest live fare</h3>
         <div class="cabin-strip" id="cabinStrip"></div>
       </section>
-      <div class="empty-state" id="emptyState" hidden></div>
-      <div id="milesTeaser"></div>
-      <div id="bestDeal"></div>
-      <div class="sources-bar" id="sourcesBar"></div>
+      </div>
+      <div class="sec" id="secFlights">
+        <h3 class="strip-head">All flights</h3>
       <div class="filter-row">
+        <div class="sort-tabs" id="allianceFilter" role="tablist" aria-label="Airline alliance"></div>
         <div class="sort-tabs" id="stopsFilter" role="tablist" aria-label="Stops"></div>
         <div class="sort-tabs" role="tablist" aria-label="Sort flights">
           <button role="tab" aria-selected="true" data-sort="best">Best overall</button>
@@ -195,18 +241,40 @@
         </div>
       </div>
       <ol class="flight-list" id="flightList"></ol>
+      </div>
+      <div class="sec" id="secPlace">
+      <section id="destPanel" class="dest" aria-live="polite" hidden></section>
+      </div>
     </section>
 
 
+    <!-- EXPLORE -->
+    <section class="view view-explore" id="viewExplore" aria-labelledby="exploreTitle">
+      <div class="ex-head">
+        <h2 id="exploreTitle">Pick a place and step in.</h2>
+        <div class="ex-tools">
+          <div class="ex-regions" id="exRegions" role="group" aria-label="Region"></div>
+          <div class="ex-find">
+            <input id="exText" type="search" placeholder="Search a city or country" aria-label="Search a city or country" />
+            <select id="exSort" aria-label="Order"><option value="mix">A mix of everywhere</option><option value="near">Nearest first</option><option value="far">Farthest first</option></select>
+          </div>
+        </div>
+        <p class="sub" id="exCount" aria-live="polite"></p>
+      </div>
+      <div class="ex-grid" id="exGrid"></div>
+      <p class="fine ex-credit">Photos and descriptions from Wikipedia and Wikimedia Commons (CC BY-SA). Distances are straight lines between airports.</p>
+    </section>
+
+    <!-- ONE PLACE -->
+    <section class="view view-place" id="viewPlace" aria-live="polite"><div id="placeBody"></div></section>
+
     <!-- MILES -->
     <section class="view view-miles" id="viewMiles" aria-labelledby="milesTitle">
-      <div class="results-head">
-        <button class="back" type="button" data-go="home">Back</button>
-        <div>
-          <h2 id="milesTitle">Fly on miles</h2>
-          <p class="sub">Real award seats from 24 airline mileage programmes, by date, cabin, airline and direct flight. Prices come from Seats.aero and show when each was last seen.</p>
-        </div>
-      </div>
+      <div class="miles-hero"><div class="pl-photo" id="milesPhoto"></div><div class="mh-in">
+        <h2 id="milesTitle">Fly on miles</h2>
+        <p>Real award seats by date, cabin and airline, from every programme Seats.aero covers.</p>
+        <p class="credit" id="milesCredit"></p>
+      </div></div>
 
       <form class="miles-form" id="milesForm" autocomplete="off" novalidate>
         <div class="fields-route">
@@ -240,7 +308,7 @@
 
       <section class="watch-block" aria-labelledby="watchHead">
         <div class="watch-top">
-          <h3 id="watchHead">Miles Watch</h3>
+          <h3 id="watchHead" tabindex="-1">Miles Watch</h3>
           <p class="sub" id="watchSub">Save a route and Wingwise re-checks it every day, keeps the price history and tells you when it drops.</p>
           <button class="back" type="button" id="notifyBtn" hidden>Turn on alerts in this browser</button>
         </div>
@@ -253,7 +321,7 @@
     <!-- CONNECTIONS -->
     <section class="view view-connections" id="viewConnections" aria-labelledby="connTitle">
       <div class="results-head">
-        <button class="back" type="button" data-go="home">Back</button>
+        <button class="back" type="button" data-go="flights">Back to flights</button>
         <div>
           <h2 id="connTitle">Live connections</h2>
           <p class="sub">Every system Wingwise talks to, tested live from this server just now.</p>
@@ -352,8 +420,16 @@
   </aside>
 
   <footer class="foot">
+    <p class="foot-links"><button type="button" class="linkish" data-go="connections">Data sources and live connections</button></p>
     <p>Wingwise prototype. Fares, card offers, award seats and exchange rates come from the live sources named on each screen; your cards and miles come from your wallet. Nothing is estimated. Photography from <a href="https://unsplash.com/?utm_source=wingwise&amp;utm_medium=referral" target="_blank" rel="noopener">Unsplash</a>, credited on each image.</p>
   </footer>
+
+  <nav class="tabbar" aria-label="Main, phone">
+    <button type="button" data-go="flights" data-tab="flights"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16v-2l-8-5V4a1.5 1.5 0 0 0-3 0v5l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Flights</span></button>
+    <button type="button" data-go="miles" data-tab="miles"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Miles</span><i class="alert-count" data-alert hidden></i></button>
+    <button type="button" data-go="explore" data-tab="explore"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM15.5 8.5l-2 5-5 2 2-5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Explore</span></button>
+    <button type="button" data-wallet><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h11M16 13.5h.01" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Wallet</span></button>
+  </nav>
 
   <script type="module" src="/app.js"></script>
 </body>

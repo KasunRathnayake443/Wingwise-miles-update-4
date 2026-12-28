@@ -19,9 +19,15 @@ import { createMastercardOffers } from './lib/offers/mastercard.js';
 import { createOffersHub } from './lib/offers/index.js';
 import { createSeatsAero } from './lib/awards/seatsaero.js';
 import { createWatchStore, CABINS as AWARD_CABINS } from './lib/awards/watch.js';
-import { createFx } from './lib/fx.js';
+import { createFx, toUsd } from './lib/fx.js';
 import { rankOffers, sanitizeWallet, summarizeCabin, upgradeOptions, CABIN_ORDER } from './lib/optimizer.js';
+import { findSplits } from './lib/splits.js';
+import { readMessage, cleanPatch, emptyTrip } from './public/wing.js';
+import { whyGo } from './public/moods.js';
+import { createWingAi, wingProviders, grounded } from './lib/wing-ai.js';
 import { searchAirports, airport, AIRPORTS } from './lib/airports.js';
+import { createDestinations } from './lib/destination.js';
+import { createCabinPhotos } from './lib/cabins.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 // Keys can live in keys.txt (used by the Start Wingwise launcher) or .env. keys.txt wins.
@@ -206,6 +212,78 @@ async function search(body) {
   };
 }
 
+// Return ticket vs two one-way tickets (each direction priced on its own, from the same live sources).
+async function oneWays(body) {
+  const q = validQuery(body);
+  if (!q.returnDate) throw httpError(400, 'Pick a return date to compare.');
+  const useSample = wantsSample(body);
+  const ctx = await context(sanitizeWallet(body.wallet));
+  const outQ = { ...q, returnDate: null };
+  const backQ = { ...q, origin: q.destination, destination: q.origin, date: q.returnDate, returnDate: null };
+  const [outF, backF, retF] = await Promise.all([fetchFares(outQ, { sample: useSample }), fetchFares(backQ, { sample: useSample }), fetchFares(q, { sample: useSample })]);
+  const rank = (f, qq) => { const r = rankOffers(f.offers, qq, ctx); remember(r.offers, qq); return r.offers.filter((o) => o.eval?.stickerUsd != null); };
+  const out = rank(outF, outQ), back = rank(backF, backQ), ret = rank(retF, q);
+  const cheapest = (l) => l.reduce((m, o) => (!m || o.eval.stickerUsd < m.eval.stickerUsd ? o : m), null);
+  const brief = (o) => (o ? { id: o.id, usd: o.eval.stickerUsd, airline: o.airline?.name, code: o.airline?.code, source: o.source, stops: o.slices?.[0]?.stops ?? null, departAt: o.slices?.[0]?.departAt } : null);
+  const bestOut = cheapest(out), bestBack = cheapest(back), bestRet = cheapest(ret);
+  // Same airline both ways, bought as two one-ways.
+  let sameAirline = null;
+  for (const o of out) {
+    const b = cheapest(back.filter((x) => x.airline?.code && x.airline.code === o.airline?.code));
+    if (b && (!sameAirline || o.eval.stickerUsd + b.eval.stickerUsd < sameAirline.total)) sameAirline = { out: brief(o), back: brief(b), total: o.eval.stickerUsd + b.eval.stickerUsd };
+  }
+  const twoOneWays = bestOut && bestBack ? bestOut.eval.stickerUsd + bestBack.eval.stickerUsd : null;
+  const sameRet = sameAirline ? cheapest(ret.filter((o) => o.airline?.code === sameAirline.out.code)) : null;
+  return {
+    usedSample: outF.usedSample || backF.usedSample,
+    returnFare: brief(bestRet),
+    oneWayOut: brief(bestOut),
+    oneWayBack: brief(bestBack),
+    twoOneWays,
+    sameAirline: sameAirline ? { ...sameAirline, returnFareSameAirline: brief(sameRet) } : null,
+    saving: twoOneWays != null && bestRet ? Math.round((bestRet.eval.stickerUsd - twoOneWays) * 100) / 100 : null,
+    counts: { out: out.length, back: back.length, ret: ret.length },
+  };
+}
+
+// "From" prices on the phone home page: the cheapest real fare to each place, kept for 6 hours.
+const fromCache = new Map();
+async function fromPrices(body) {
+  const useSample = wantsSample(body);
+  const codes = [...new Set((Array.isArray(body.codes) ? body.codes : []).map((c) => String(c).toUpperCase()))].filter((c) => airport(c) && c !== body.origin).slice(0, 6);
+  if (!codes.length) throw httpError(400, 'No places to price.');
+  const base = validQuery({ origin: body.origin, destination: codes[0], date: body.date, returnDate: body.returnDate });
+  const ctx = await context(sanitizeWallet(null));
+  const prices = {};
+  let test = false;
+  await Promise.all(codes.map(async (code) => {
+    const q = { ...base, destination: code };
+    const key = JSON.stringify([q.origin, code, q.date, q.returnDate, useSample]);
+    let hit = fromCache.get(key);
+    if (!hit || Date.now() - hit.at > 6 * 3600e3) {
+      const offers = rankOffers((await fetchFares(q, { sample: useSample })).offers, q, ctx).offers.filter((o) => o.eval?.stickerUsd != null);
+      const low = offers.reduce((m, o) => (!m || o.eval.stickerUsd < m.eval.stickerUsd ? o : m), null);
+      if (!low) return;
+      hit = { at: Date.now(), usd: low.eval.stickerUsd, source: low.source };
+      if (fromCache.size > 500) fromCache.clear();
+      fromCache.set(key, hit);
+    }
+    prices[code] = hit.usd;
+    if (providers.some((p) => p.id === hit.source && p.mode === 'sandbox')) test = true;
+  }));
+  return { prices, usedSample: useSample, testFares: test };
+}
+
+// Direct vs stopping on the way, including two separate tickets through a city en route.
+async function splits(body) {
+  const q = validQuery(body);
+  const useSample = wantsSample(body);
+  const ctx = await context(sanitizeWallet(body.wallet));
+  const out = await findSplits(q, async (qq) => rankOffers((await fetchFares(qq, { sample: useSample })).offers, qq, ctx).offers.filter((o) => o.eval?.stickerUsd != null));
+  const used = new Set([out.direct, out.withStops, ...(out.split?.tickets || [])].filter(Boolean).map((o) => o.source));
+  return { ...out, usedSample: useSample, testFares: providers.some((p) => used.has(p.id) && p.mode === 'sandbox') };
+}
+
 // Cheapest real fare in every cabin for the same trip.
 async function cabins(body) {
   const q = validQuery(body);
@@ -323,7 +401,13 @@ async function miles(body) {
   } catch (err) { throw milesError(err); }
   const wallet = sanitizeWallet(body.wallet);
   const balances = new Map(wallet.miles.map((m) => [m.source, m.balance]));
-  const rows = awards.map((a) => ({ ...a, yourBalance: balances.get(a.program) ?? null, affordable: balances.has(a.program) ? balances.get(a.program) >= a.miles : null }));
+  const rates = await fx.get().catch(() => null);
+  const rows = awards.map((a) => ({
+    ...a,
+    taxesUsd: a.taxes ? toUsd(a.taxes, rates) : 0, // null when the currency can't be converted
+    yourBalance: balances.get(a.program) ?? null,
+    affordable: balances.has(a.program) ? balances.get(a.program) >= a.miles : null,
+  }));
   // Lowest miles per date and cabin, for the calendar grid.
   const grid = {};
   for (const a of rows) {
@@ -387,7 +471,54 @@ async function watchesRoute(req, url) {
   throw httpError(404, 'Not found');
 }
 
-const KINDS = { sabre: 'GDS', duffel: 'Airline API (NDC + GDS)', lastminute: 'Travel site', expedia: 'Travel site', visa: 'Card network', mastercard: 'Card network', seatsaero: 'Award seats and miles prices', fx: 'Exchange rates' };
+// ---------- destination (Wikipedia) ----------
+const destinations = createDestinations({ fetchImpl: process.env.WIKIPEDIA_FETCH_BASE ? (url, o) => fetch(url.replace('https://en.wikipedia.org', process.env.WIKIPEDIA_FETCH_BASE), o) : undefined });
+const cabinPhotos = createCabinPhotos({ fetchImpl: process.env.COMMONS_FETCH_BASE ? (url, o) => fetch(url.replace('https://commons.wikimedia.org', process.env.COMMONS_FETCH_BASE), o) : undefined });
+async function cabinPics(url) {
+  try { return await cabinPhotos.photos({ airline: url.searchParams.get('airline'), cabin: url.searchParams.get('cabin') }); }
+  catch (err) { throw httpError(424, err.message); }
+}
+async function destination(code) {
+  const a = airport(String(code || '').toUpperCase());
+  if (!a) throw httpError(400, 'Unknown airport');
+  try { return await destinations.about(a); } catch (err) { throw httpError(424, err.message); }
+}
+
+// ---------- Mr Wing: a message in, a checked search out ----------
+const wingAi = createWingAi();
+async function wing(body) {
+  const text = String(body?.text || '').trim().slice(0, 500);
+  if (!text) throw httpError(400, 'Type a message first');
+  const today = /^\d{4}-\d{2}-\d{2}$/.test(body?.today || '') ? body.today : new Date().toISOString().slice(0, 10);
+  const ctx = { airports: AIRPORTS, today };
+  const trip = { ...emptyTrip(), ...cleanPatch(body?.trip, ctx) };
+  const awaiting = ['origin', 'destination', 'date', 'return'].includes(body?.awaiting) ? body.awaiting : null;
+  const own = readMessage(text, { trip, awaiting, ...ctx });
+  const history = (Array.isArray(body?.history) ? body.history : []).slice(-8).map((h) => ({ me: h?.me === true, text: String(h?.text || '').slice(0, 300) }));
+  const screen = String(body?.screen || '').slice(0, 4000);
+  const ai = own.choices || own.intent === 'reset' ? null : await wingAi.read(text, { trip, awaiting, history, screen, ...ctx });
+  if (!ai) return { ...own, by: null };
+  // Figures he may repeat: what's on screen, what the traveller wrote, and his own earlier (checked) words.
+  const seen = `${screen} ${text} ${history.map((h) => h.text).join(' ')}`;
+  const safe = (v, max) => (typeof v === 'string' && v.trim() && grounded(v, seen) ? v.trim().slice(0, max) : '');
+  const sayText = safe(ai.say, 600);
+  const chips = (Array.isArray(ai.chips) ? ai.chips : []).map((c) => safe(c, 48)).filter(Boolean).slice(0, 3);
+  const places = [...new Map((Array.isArray(ai.places) ? ai.places : []).filter((p) => airport(p?.code)).map((p) => [String(p.code).toUpperCase(), { code: String(p.code).toUpperCase(), why: safe(p.why, 80) || whyGo(String(p.code).toUpperCase()) }])).values()].slice(0, 4);
+  const patch = cleanPatch(ai, ctx);
+  const unknown = typeof ai.unknownPlace === 'string' && !patch.destination ? `I don’t cover ${ai.unknownPlace.slice(0, 40)} yet.` : '';
+  const talkOnly = { patch, holdings: own.holdings, choices: null, note: unknown, by: ai.by, chips };
+  if (ai.intent === 'suggest' && places.length) return { ...talkOnly, intent: 'suggest', say: sayText || 'Here are a few to look at.', places };
+  if (ai.intent === 'answer' || ai.intent === 'unclear') {
+    if (sayText) return { ...talkOnly, patch: {}, intent: 'answer', say: sayText };
+    return ai.intent === 'answer' ? { ...talkOnly, patch: {}, intent: 'answer', say: 'I don’t have a figure for that on the page, so I won’t guess. Tell me the trip and I’ll look it up.' } : { ...own, by: null };
+  }
+  if (ai.intent === 'pick') return { ...talkOnly, patch: {}, intent: 'pick', pick: ['cheapest', 'fastest', 'best'].includes(ai.pick) ? ai.pick : Math.min(Math.max(Math.trunc(Number(ai.pick)) || 1, 1), 10) };
+  if (ai.intent === 'suggest') return { ...own, by: null };
+  const intents = ['search', 'place', 'explore', 'swap', 'book', 'hello', 'thanks', 'reset'];
+  return { patch, intent: own.intent === 'wallet' ? 'wallet' : intents.includes(ai.intent) ? ai.intent : own.intent, holdings: own.holdings, choices: null, note: unknown || own.note.replace(/I don’t cover .* yet\./, '').trim(), by: ai.by, say: ['hello', 'thanks', 'book'].includes(ai.intent) ? sayText : '', chips };
+}
+
+const KINDS = { sabre: 'GDS', duffel: 'Airline API (NDC + GDS)', lastminute: 'Travel site', expedia: 'Travel site', visa: 'Card network', mastercard: 'Card network', seatsaero: 'Award seats and miles prices', fx: 'Exchange rates', wing: 'Understands and answers messages; never sets prices' };
 const ALL_INTEGRATIONS = [
   { id: 'sabre', label: 'Sabre GDS', env: ['SABRE_CLIENT_ID', 'SABRE_CLIENT_SECRET'] },
   { id: 'duffel', label: 'Duffel', env: ['DUFFEL_TOKEN'] },
@@ -396,6 +527,7 @@ const ALL_INTEGRATIONS = [
   { id: 'visa', label: 'Visa Offers', env: ['VISA_USER_ID', 'VISA_PASSWORD', 'VISA_CERT_PATH | VISA_PFX_PATH'] },
   { id: 'mastercard', label: 'Mastercard Offers', env: ['MC_CONSUMER_KEY', 'MC_SIGNING_KEY_PATH'] },
   { id: 'seatsaero', label: 'Seats.aero', env: ['SEATS_AERO_API_KEY'] },
+  { id: 'wing', label: 'Mr Wing’s AI', env: ['ANTHROPIC_API_KEY | OPENAI_API_KEY | GEMINI_API_KEY'] },
   { id: 'fx', label: 'European Central Bank rates', env: [] },
 ];
 const fxProvider = {
@@ -407,6 +539,12 @@ const fxProvider = {
   },
 };
 
+const wingProvider = {
+  id: 'wing', mode: 'live',
+  get enabled() { return wingProviders().length > 0; },
+  ping: () => wingAi.ping({ airports: AIRPORTS, today: new Date().toISOString().slice(0, 10) }),
+};
+
 async function integrations() {
   const timed = async (fn) => {
     const t = Date.now();
@@ -414,7 +552,7 @@ async function integrations() {
     catch (err) { return { ok: false, error: err.message, ms: Date.now() - t }; }
   };
   return Promise.all(ALL_INTEGRATIONS.map(async (i) => {
-    const p = providers.find((x) => x.id === i.id) || offerSources.find((x) => x.id === i.id) || (i.id === 'seatsaero' ? seatsAero : null) || (i.id === 'fx' ? fxProvider : null);
+    const p = providers.find((x) => x.id === i.id) || offerSources.find((x) => x.id === i.id) || (i.id === 'seatsaero' ? seatsAero : null) || (i.id === 'fx' ? fxProvider : null) || (i.id === 'wing' ? wingProvider : null);
     const base = { id: i.id, label: i.label, kind: KINDS[i.id], needs: i.env };
     if (!p || !p.enabled) return { ...base, configured: false, mode: null, ok: false };
     const check = p.fetchOffers
@@ -429,6 +567,7 @@ const KEY_NAMES = new Set([
   'DUFFEL_TOKEN', 'SABRE_CLIENT_ID', 'SABRE_CLIENT_SECRET', 'SABRE_PCC', 'SABRE_AUTH_MODE', 'SABRE_BASE_URL',
   'VISA_USER_ID', 'VISA_PASSWORD', 'VISA_CERT_PATH', 'VISA_KEY_PATH', 'VISA_CA_PATH', 'VISA_PFX_PATH', 'VISA_PFX_PASSPHRASE', 'VISA_BASE_URL',
   'MC_CONSUMER_KEY', 'MC_SIGNING_KEY_PATH', 'MC_OFFERS_PATH', 'MC_BASE_URL',
+  'ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL', 'OPENAI_API_KEY', 'OPENAI_MODEL', 'GEMINI_API_KEY', 'GEMINI_MODEL',
   'SEATS_AERO_API_KEY', 'ENABLE_LASTMINUTE', 'ENABLE_EXPEDIA',
 ]);
 const PATH_KEYS = ['VISA_CERT_PATH', 'VISA_KEY_PATH', 'VISA_CA_PATH', 'VISA_PFX_PATH', 'MC_SIGNING_KEY_PATH'];
@@ -467,7 +606,10 @@ function isLoopback(req) {
   // When shared through a public tunnel, every visitor looks local, so never trust the address.
   if (process.env.PUBLIC_SHARE === '1') return false;
   const a = req.socket.remoteAddress || '';
-  return !req.headers['x-forwarded-for'] && (a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1');
+  // Anything that came through a proxy or Cloudflare tunnel is a remote visitor, whatever the socket says.
+  const h = req.headers;
+  if (h['x-forwarded-for'] || h['cf-connecting-ip'] || h['cf-ray'] || h['x-real-ip'] || h.forwarded) return false;
+  return a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1';
 }
 
 function adminAllowed(req, password) {
@@ -585,11 +727,13 @@ async function serveStatic(req, res, urlPath) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   try {
+    if (url.pathname === '/robots.txt') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('User-agent: *\nDisallow: /api/admin/\n'); }
     if (url.pathname === '/api/health') return send(res, 200, { ok: true });
     if (url.pathname === '/api/config' && req.method === 'GET') {
       return send(res, 200, {
         providers: providers.map((p) => ({ id: p.id, label: p.label, mode: p.mode, enabled: p.enabled })),
         awards: { id: 'seatsaero', label: 'Seats.aero', enabled: seatsAero.enabled },
+        wing: { ai: wingProviders()[0]?.label || null },
         forceSample: FORCE_SAMPLE,
         airports: AIRPORTS,
       });
@@ -603,6 +747,13 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/cabins' && req.method === 'POST') return send(res, 200, await cabins(await readJson(req)));
     if (url.pathname === '/api/calendar' && req.method === 'POST') return send(res, 200, await calendar(await readJson(req)));
     if (url.pathname === '/api/upgrades' && req.method === 'POST') return send(res, 200, await upgrades(await readJson(req)));
+    if (url.pathname === '/api/cabin-photos' && req.method === 'GET') return send(res, 200, await cabinPics(url));
+    if (url.pathname === '/api/wing' && req.method === 'POST') return send(res, 200, await wing(await readJson(req, 32 * 1024)));
+    if (url.pathname === '/api/scenes' && req.method === 'GET') return send(res, 200, { places: await destinations.scenes(AIRPORTS) });
+    if (url.pathname === '/api/destination' && req.method === 'GET') return send(res, 200, await destination(url.searchParams.get('code')));
+    if (url.pathname === '/api/oneways' && req.method === 'POST') return send(res, 200, await oneWays(await readJson(req)));
+    if (url.pathname === '/api/from-prices' && req.method === 'POST') return send(res, 200, await fromPrices(await readJson(req)));
+    if (url.pathname === '/api/splits' && req.method === 'POST') return send(res, 200, await splits(await readJson(req)));
     if (url.pathname === '/api/miles' && req.method === 'POST') return send(res, 200, await miles(await readJson(req)));
     if (url.pathname === '/api/miles/trip' && req.method === 'POST') return send(res, 200, await milesTrip(await readJson(req)));
     if (url.pathname === '/api/watches' || url.pathname.startsWith('/api/watches/')) return send(res, 200, await watchesRoute(req, url));
@@ -650,6 +801,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(`\n  ✈  Wingwise prototype on http://localhost:${PORT}`);
     console.log(`     Sources: ${FORCE_SAMPLE ? 'sample fares only (DEMO_MODE=sample)' : live}`);
     console.log(`     Award seats: ${seatsAero.enabled ? 'Seats.aero connected' : 'not connected (add SEATS_AERO_API_KEY)'}`);
+    if (wingProviders().length) wingProvider.ping().then((r) => console.log(`     Mr Wing: ${r.ok ? r.detail : `AI not working. ${r.error}`}`));
+    else console.log('     Mr Wing: using his own rules (no AI key)');
     if (!process.env.DUFFEL_TOKEN) console.log('     Tip: add DUFFEL_TOKEN=duffel_test_... to keys.txt to enable the Duffel sandbox.');
     console.log('\n     Keep this window open while you use Wingwise. Close it to stop.\n');
     if (process.env.OPEN_BROWSER === '1') openBrowser(`http://localhost:${PORT}`);
@@ -663,4 +816,4 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   });
 }
 
-export { server, miles, milesTrip, watchStore, runWatches, search, cabins, calendar, upgrades, book, validQuery, integrations, parseKeysText };
+export { server, miles, milesTrip, watchStore, runWatches, oneWays, search, cabins, calendar, upgrades, book, validQuery, integrations, parseKeysText };

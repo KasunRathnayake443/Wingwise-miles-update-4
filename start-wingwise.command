@@ -4,6 +4,8 @@ cd "$(dirname "$0")" || exit 1
 
 open_it() { (command -v open >/dev/null && open "$1") || (command -v xdg-open >/dev/null && xdg-open "$1") || echo "Open $1"; }
 
+command -v node >/dev/null 2>&1 && node scripts/bring-keys.js
+
 if [ ! -f keys.txt ]; then
   cp keys.example.txt keys.txt
   echo
